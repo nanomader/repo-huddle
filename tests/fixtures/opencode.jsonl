@@ -1,0 +1,5 @@
+{"type":"step_start"}
+{"type":"tool_use","part":{"tool":"shell","state":{"input":{"command":"echo hi"},"output":"hi","status":"completed","time":{"start":100,"end":110}}}}
+{"type":"step_finish","part":{"reason":"tool-calls","tokens":{"input":50000,"output":3000,"cache":{"read":25000,"write":1000}}}}
+{"type":"text","part":{"text":"Hello"}}
+{"type":"step_finish","part":{"reason":"stop","tokens":{"input":2000,"output":700,"cache":{"read":78000,"write":0}}}}

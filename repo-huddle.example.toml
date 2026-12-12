@@ -1,0 +1,44 @@
+# Copy this file to repo-huddle.toml. Command line flags take priority.
+# Everyone who can reach the server can run agents with your permissions.
+bind = "127.0.0.1:7878"
+data_dir = "~/.repo-huddle"
+allowed_hosts = [] # For example, ["huddle.internal"]
+allow_add_workspaces = true
+max_concurrent_runs = 4
+default_agent = "codex"
+default_model = "gpt-6.3-astra"
+default_effort = "xhigh"
+default_allow_changes = true
+
+# Keep personal agent memory out of shared chats, even when changes are allowed.
+# Set true to let each CLI use its own memory settings. Chat history stays available.
+# This switch does not restrict file access or erase existing conversations.
+agent_memory = false
+
+# answer_style_file = "prompts/answer-style.md"
+# starters_file = "prompts/starters.md"
+
+# Each agent accepts these four settings. Omit models to discover them.
+[agents.codex]
+path = "codex"
+enabled = true
+# models = ["gpt-6.3-astra"]
+extra_args = []
+
+[agents.claude]
+enabled = true
+
+[agents.grok]
+enabled = true
+
+[agents.opencode]
+enabled = true
+
+# Repeat these tables to add more folders or Git sites.
+# [[workspace]]
+# name = "Services"
+# path = "/srv/services"
+
+# [[forge]]
+# host = "code.internal"
+# kind = "gitlab" # or "github"

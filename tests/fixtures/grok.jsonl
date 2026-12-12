@@ -1,0 +1,8 @@
+{"type":"thought","data":"Checking."}
+{"type":"tool_call","kind":"execute","toolName":"run_terminal_command","rawInput":{"command":"echo hi"}}
+{"type":"tool_call_update","status":"in_progress"}
+{"type":"tool_call_update","status":"completed","rawOutput":{"output_for_prompt":"hi","exit_code":0}}
+{"type":"text","data":"Hel"}
+{"type":"text","data":"lo"}
+{"type":"usage","usage":{"input_tokens":42,"output_tokens":17}}
+{"type":"end","stopReason":"end_turn","usage":{"input_tokens":6,"cache_read_input_tokens":150000,"cache_creation_input_tokens":5994,"output_tokens":3700,"total_tokens":159700}}

@@ -1,0 +1,6 @@
+{"type":"item.completed","item":{"type":"error","message":"Config key is deprecated."}}
+{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"Checking."}}
+{"type":"item.started","item":{"type":"command_execution","command":"/bin/zsh -lc \"echo hi\""}}
+{"type":"item.completed","item":{"type":"command_execution","command":"/bin/zsh -lc \"echo hi\"","aggregated_output":"hi","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"type":"agent_message","phase":"final_answer","text":"Hello"}}
+{"type":"turn.completed","usage":{"input_tokens":156000,"cached_input_tokens":120000,"cache_write_input_tokens":35000,"output_tokens":3700,"reasoning_output_tokens":300}}

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>repo-huddle</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/vendor/purify.js"></script>
+  <script defer src="/vendor/highlight.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header id="top">
+    <button id="sidebarToggle" class="icon" data-icon="panel" title="Toggle sidebar"></button>
+    <a class="brand" href="/">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+        <path d="M7 5h12a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4h-9l-6 4v-5a4 4 0 0 1-2-3V9a4 4 0 0 1 5-4Z" fill="var(--amber)"/>
+        <path d="M14 12h11a4 4 0 0 1 4 4v5a4 4 0 0 1-2 3v5l-6-4h-7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4Z" fill="var(--accent-2)"/>
+        <path d="M14 18.5h2m2.5 0h2m2.5 0h2"/>
+      </svg>repo-huddle
+    </a>
+    <span id="online" role="status">Connecting...</span>
+    <label for="author">You:</label><input id="author" maxlength="50" placeholder="Your name" autocomplete="off">
+    <button id="theme" class="icon" data-icon="moon" title="Switch theme"></button>
+  </header>
+  <div id="layout">
+    <button id="shade" aria-label="Close sidebar"></button>
+    <aside id="sidebar">
+      <div class="row">
+        <select id="workspace" aria-label="Workspace"></select>
+        <button id="actions" class="icon" title="Workspace actions" data-icon="more" popovertarget="workspaceMenu"></button>
+      </div>
+      <button id="new" class="primary" data-icon="plus">New chat</button>
+      <div class="sectionLabel">Chats</div>
+      <nav id="chats"></nav>
+    </aside>
+    <main>
+      <header id="bar" hidden>
+        <div class="row">
+          <button id="title" title="Rename chat"></button>
+          <input id="rename" maxlength="120" aria-label="Chat title" hidden>
+          <button id="share" class="icon" title="Copy link" data-icon="link"></button>
+          <button id="export" class="icon" title="Export" data-icon="download"></button>
+          <button id="delete" class="icon" title="Delete" data-icon="trash"></button>
+        </div>
+        <div id="badges" class="row"></div>
+      </header>
+      <section id="welcome" class="column" hidden>
+        <h1>Add a workspace</h1>
+        <p>A workspace is a folder on the server with one or more Git repositories.</p>
+        <div id="welcomeActions" class="row">
+          <button id="folder" class="primary" data-icon="folder">Folder on the server</button>
+          <button id="clone" data-icon="branch">Clone from Git</button>
+        </div>
+        <p id="locked" hidden>Ask the server owner to configure a workspace.</p>
+      </section>
+      <section id="scroll" tabindex="0" aria-label="Conversation" hidden>
+        <div class="column" id="turns"></div>
+      </section>
+      <section id="home" hidden>
+        <div class="column">
+          <h1>What do you want to understand?</h1>
+          <div class="row" id="context"><span data-icon="folder"></span><select id="target" aria-label="Folder for the new chat"></select><span id="summary"></span></div>
+          <div id="homeBox"></div>
+          <h2 class="sectionLabel" data-icon="cards">Starter questions</h2>
+          <div id="cards"></div>
+        </div>
+      </section>
+      <div class="column" id="bottom">
+        <button id="jump" data-icon="down" hidden>Jump to latest</button>
+        <div id="composer" hidden>
+          <div id="box">
+            <textarea id="question" rows="2" placeholder="Ask about this code..." aria-label="Question"></textarea>
+            <div class="controls">
+              <button id="starters" data-icon="cards" popovertarget="starterMenu">Starter questions</button>
+              <select id="agent" aria-label="Agent"></select>
+              <button id="model" popovertarget="modelMenu"></button>
+              <select id="effort" aria-label="Reasoning effort"></select>
+              <input id="variant" placeholder="Variant" aria-label="Model variant" title="Optional model variant, for example low. Leave empty for the model default." maxlength="31" hidden>
+              <label id="switch" title="On: the agent may change files and run any command in the workspace. Off: the agent may only read."><input type="checkbox" role="switch" id="changes">Allow changes</label>
+              <button class="primary" id="send">Send</button>
+            </div>
+          </div>
+          <div id="hint">Enter to send. Shift+Enter for a new line.</div>
+        </div>
+      </div>
+    </main>
+    <aside id="file" hidden>
+      <header>
+        <div class="row"><strong id="filepath"></strong><button class="icon" id="closeFile" data-icon="close" title="Close"></button></div>
+        <div class="row"><span id="checkout"></span><a id="openSite" target="_blank" rel="noopener noreferrer"></a><button id="copyFile" title="Copy link" class="icon" data-icon="link"></button></div>
+      </header>
+      <div id="source" tabindex="0"></div>
+    </aside>
+  </div>
+  <div id="workspaceMenu" popover>
+    <button id="refresh" data-icon="refresh">Refresh</button>
+    <button id="pull" data-icon="download">Pull latest</button>
+    <button id="remove" data-icon="trash">Remove</button>
+  </div>
+  <div id="starterMenu" popover></div>
+  <div id="modelMenu" popover>
+    <div class="row"><input id="search" type="search" placeholder="Search models" aria-label="Search models" autofocus><button class="icon" id="reload" data-icon="refresh" title="Refresh models"></button></div>
+    <div id="models"></div>
+    <button id="custom" data-icon="plus">Use another model id</button>
+  </div>
+  <dialog id="addDialog">
+    <form id="addForm">
+      <div class="row"><h2>Add workspace</h2><button class="icon" type="button" title="Close" data-icon="close" data-close></button></div>
+      <div class="row tabs"><button type="button" id="folderTab" data-icon="folder">Folder on the server</button><button type="button" id="cloneTab" data-icon="branch">Clone from Git</button></div>
+      <label>Name<input id="name" required maxlength="80" placeholder="Services"></label>
+      <label id="pathLabel">Absolute path<input id="path" placeholder="/srv/services"></label>
+      <label id="urlLabel">Git URLs, one per line<textarea id="urls" rows="4" placeholder="https://github.com/org/repo.git"></textarea></label>
+      <p role="status" id="progress"></p>
+      <button id="add" class="primary">Add workspace</button>
+    </form>
+  </dialog>
+  <dialog id="confirm">
+    <form method="dialog">
+      <h2 id="confirmTitle"></h2><p id="confirmText"></p>
+      <div class="row"><button value="cancel" autofocus>Cancel</button><button value="yes" class="danger" id="yes"></button></div>
+    </form>
+  </dialog>
+  <dialog id="full"><div class="row"><h2>Full prompt</h2><button class="icon" data-icon="close" title="Close" data-close></button></div><pre></pre></dialog>
+  <dialog id="viewer"><button class="icon" data-icon="close" title="Close" data-close></button><img alt="Expanded image"></dialog>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>
