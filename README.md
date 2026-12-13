@@ -1,8 +1,8 @@
-# repo-huddle
+# repo-huddle · Ask AI about your code together
 
 ![A cheerful retro computer points to a code diagram. Ribbons connect the diagram to three smiling speech bubbles.](assets/banner.jpg)
 
-Ask an AI agent about your code in a shared chat. Everyone sees the answer as it arrives. Click a file name to read the code beside the answer.
+Everyone in the shared chat sees the agent’s answer as it arrives. Click a file name to read the code beside the answer.
 
 ## Install with Homebrew
 

@@ -45,6 +45,13 @@ your own work on this repository.
   (`fixtures/`), and rendering tests for the page (`render.html`: serve the repository root
   over local HTTP and open it in a browser).
 
+## README
+
+Start `README.md` with one `#` heading that combines `repo-huddle` and a short description
+of what it does. Put `assets/banner.jpg` directly below the heading, then explain how to
+use the project. When shortening the text, keep the banner, screenshots and other visuals
+unless the user asks to remove them.
+
 ## Rules for changes
 
 - Run `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` before you
