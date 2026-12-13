@@ -42,7 +42,7 @@ pub struct Job {
     pub root: String,
     pub settings: Settings,
     pub session: Option<String>,
-    pub full: String,
+    pub question: String,
 }
 type Stop = watch::Receiver<bool>;
 async fn cancelled(stop: &mut Stop) {
@@ -106,13 +106,56 @@ impl Job {
         self.app.chat(&db, &self.chat)?;
         Ok(())
     }
+    fn prompt(&self, repos: &[repos::Repo]) -> String {
+        let mut full = String::new();
+        if self.session.is_none() {
+            full.push_str(self.app.config.style.trim_end());
+            full.push_str("\n\n");
+        }
+        full.push_str(&format!(
+            "## Workspace\n\nRoot: {}\nRepositories (path from the root | site | branch | commit):\n",
+            self.root
+        ));
+        for r in repos {
+            full.push_str(&format!(
+                "- {} | {} | {} | {}{}\n",
+                r.path,
+                r.site.as_deref().unwrap_or("local"),
+                r.branch,
+                if r.head.is_empty() {
+                    "No commit"
+                } else {
+                    &r.head
+                },
+                if r.dirty { " (modified)" } else { "" },
+            ));
+        }
+        if repos.is_empty() {
+            full.push_str("- No Git repositories found.\n");
+        }
+        full.push_str(if self.settings.allow_changes {
+            "Changes: this chat allows changes when the team asks for them."
+        } else {
+            "Changes: this chat allows reading only. Do not change files."
+        });
+        full.push_str("\n\n## Question from the team\n\n");
+        full.push_str(&self.question);
+        full
+    }
     async fn execute(&self, stop: &mut Stop, usage: &mut Value, stderr: &mut String) -> Result<()> {
+        // The checkout can change while this turn waits for a slot.
+        let repos = workspaces::scan(self.app.clone(), self.root.clone()).await?;
+        let full = self.prompt(&repos);
         {
             let db = self.app.db();
+            if *stop.borrow() {
+                return Ok(());
+            }
             db.execute(
-                "UPDATE turns SET status='running',started_at=? WHERE id=?",
-                params![db::now(), self.turn],
+                "UPDATE turns SET status='running',started_at=?,full_prompt=?,repos=? WHERE id=?",
+                params![db::now(), full, json!(repos), self.turn],
             )?;
+            let _ = workspaces::record(&self.app, &db, &self.workspace, &repos)?;
             self.app.chat(&db, &self.chat)?;
         }
         ensure!(
@@ -129,7 +172,7 @@ impl Job {
             &self.app.config,
             &self.settings,
             self.session.as_deref(),
-            &self.full,
+            &full,
         )?;
         let stdin = matches!(self.settings.agent.as_str(), "codex" | "claude");
         let mut child = cmd
@@ -143,9 +186,8 @@ impl Job {
             .context("Cannot start the agent. Check its path and permissions.")?;
         let mut group = Group::new(&child);
         if let Some(mut pipe) = child.stdin.take() {
-            let prompt = self.full.clone();
             tokio::spawn(async move {
-                let _ = pipe.write_all(prompt.as_bytes()).await;
+                let _ = pipe.write_all(full.as_bytes()).await;
             });
         }
         let mut err = child.stderr.take().unwrap();

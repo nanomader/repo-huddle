@@ -64,7 +64,8 @@ pub struct Repo {
     pub project: String,
     pub site: Option<String>,
     pub commit_url: Option<String>,
-    pub fallback: Option<String>,
+    #[serde(default)]
+    pub may_be_local: bool,
 }
 impl Repo {
     fn set_site(&mut self, r: Remote, forges: &[Forge]) {
@@ -86,7 +87,7 @@ impl Repo {
                 }
             });
         if self.kind.is_some() {
-            let rev = self.fallback.as_ref().unwrap_or(&self.head);
+            let rev = &self.head;
             if !rev.is_empty() {
                 self.commit_url = Some(format!("{site}{}/commit/{}", self.sep(), encode(rev)));
             }
@@ -101,7 +102,7 @@ impl Repo {
         }
     }
     pub fn link(&self, path: &str, start: Option<u32>, end: Option<u32>) -> Option<String> {
-        let rev = self.fallback.as_ref().unwrap_or(&self.head);
+        let rev = &self.head;
         if rev.is_empty() {
             return None;
         }
@@ -145,12 +146,14 @@ fn inspect(root: &Path, dir: &Path, forges: &[Forge]) -> Option<Repo> {
     if git(dir, &["rev-parse", "--is-inside-work-tree"])?.trim() != "true" {
         return None;
     }
+    let revision = get(&["log", "-1", "--format=%H %h %cI"]);
+    let mut parts = revision.split_whitespace();
     let mut r = Repo {
         path: dir.strip_prefix(root).ok()?.to_string_lossy().into(),
         branch: get(&["branch", "--show-current"]),
-        head: get(&["rev-parse", "--verify", "HEAD"]),
-        short: get(&["rev-parse", "--short", "HEAD"]),
-        date: get(&["log", "-1", "--format=%cI"]),
+        head: parts.next().unwrap_or_default().into(),
+        short: parts.next().unwrap_or_default().into(),
+        date: parts.next().unwrap_or_default().into(),
         dirty: !get(&["status", "--porcelain"]).is_empty(),
         ..Default::default()
     };
@@ -158,14 +161,8 @@ fn inspect(root: &Path, dir: &Path, forges: &[Forge]) -> Option<Repo> {
         r.path = ".".into();
     }
     if let Some(origin) = remote(&get(&["config", "--get", "remote.origin.url"])) {
-        if !r.head.is_empty() && get(&["branch", "-r", "--contains", "HEAD"]).is_empty() {
-            let upstream = get(&["rev-parse", "--abbrev-ref", "@{upstream}"]);
-            let branch = upstream
-                .split_once('/')
-                .map(|(_, b)| b)
-                .unwrap_or(&r.branch);
-            r.fallback = Some(branch.to_string());
-        }
+        r.may_be_local = !r.head.is_empty()
+            && get(&["branch", "-r", "--contains", &r.head, "--list", "origin/*"]).is_empty();
         r.set_site(origin, forges);
     }
     if r.branch.is_empty() {
@@ -254,10 +251,10 @@ mod tests {
             r.commit_url.as_deref(),
             Some("https://gitlab.example/g/sub/r/-/commit/abc")
         );
-        r.fallback = Some("main".into());
+        r.may_be_local = true;
         assert_eq!(
             r.link("x", Some(2), Some(7)).unwrap(),
-            "https://gitlab.example/g/sub/r/-/blob/main/x#L2-7"
+            "https://gitlab.example/g/sub/r/-/blob/abc/x#L2-7"
         );
         assert!(remote("file:///etc/passwd").is_none());
         assert!(remote("git@host:g/..").is_none());
@@ -265,11 +262,11 @@ mod tests {
 }
 
 #[test]
-fn forge_overrides_and_branch_fallback() {
+fn forge_overrides_keep_the_exact_commit() {
     let remote = remote("https://code.internal/team/sub/repo.git").unwrap();
     let mut repo = Repo {
         head: "abc".into(),
-        fallback: Some("trunk".into()),
+        may_be_local: true,
         ..Default::default()
     };
     repo.set_site(remote.clone(), &[]);
@@ -283,6 +280,6 @@ fn forge_overrides_and_branch_fallback() {
     );
     assert_eq!(
         repo.link("dir/a&b", Some(3), None).unwrap(),
-        "https://code.internal/team/sub/repo/-/blob/trunk/dir/a%26b#L3"
+        "https://code.internal/team/sub/repo/-/blob/abc/dir/a%26b#L3"
     );
 }

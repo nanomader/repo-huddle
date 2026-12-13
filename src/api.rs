@@ -60,6 +60,11 @@ pub async fn prompt(State(app): State<Shared>, Path((id, turn)): Path<(String, i
         params![id, turn],
         |r| r.get(0),
     )?;
+    if prompt.is_empty() {
+        return Err(bad(
+            "This turn did not reach the agent. There is no full prompt.",
+        ));
+    }
     Ok(Json(json!({"prompt":prompt})))
 }
 pub async fn export(State(app): State<Shared>, Path(id): Path<String>) -> Result<Response, Error> {
@@ -123,7 +128,6 @@ pub async fn ask(State(app): State<Shared>, Path(id): Path<String>, Json(input):
         return Err(bad("Wait for the current turn to finish."));
     }
     let mut s: Settings = serde_json::from_value(c.clone())?;
-    let old = s.allow_changes;
     if let Some(v) = input.model {
         s.model = v;
     }
@@ -135,50 +139,22 @@ pub async fn ask(State(app): State<Shared>, Path(id): Path<String>, Json(input):
     }
     s.validate(&app.config)?;
     let workspace = string(&c["workspace_id"]).to_string();
-    let (root, repos) = db::repos(&tx, &workspace, None)?;
+    let root = tx.query_row("SELECT path FROM visible WHERE id=?", [&workspace], |r| {
+        r.get(0)
+    })?;
     let session: Option<String> = tx.query_row(
         "SELECT agent_session_id FROM chats WHERE id=?",
         [&id],
         |r| r.get(0),
     )?;
-    let permission = if s.allow_changes {
-        "Changes: this chat allows changes when the team asks for them."
-    } else {
-        "Changes: this chat allows reading only. Do not change files."
-    };
-    let mut full = String::new();
-    if session.is_none() {
-        full = format!(
-            "{}\n\n## Workspace\n\nRoot: {root}\nRepositories (path from the root | site | branch | commit):\n",
-            app.config.style.trim_end()
-        );
-        for r in &repos {
-            full.push_str(&format!(
-                "- {} | {} | {} | {}\n",
-                r.path,
-                r.site.as_deref().unwrap_or("local"),
-                r.branch,
-                r.short
-            ));
-        }
-        if repos.is_empty() {
-            full.push_str("- No Git repositories found.\n");
-        }
-        full.push_str(permission);
-        full.push_str("\n\n## Question from the team\n\n");
-    } else if old != s.allow_changes {
-        full.push_str(permission);
-        full.push('\n');
-    }
-    full.push_str(&input.prompt);
     tx.execute(
         "UPDATE chats SET model=?,effort=?,allow_changes=?,updated_at=? WHERE id=?",
         params![s.model, s.effort, s.allow_changes, db::now(), id],
     )?;
     tx.execute(
         "INSERT INTO turns(chat_id,author,prompt,agent,model,effort,allow_changes,status,full_prompt,repos)
-         VALUES(?,?,?,?,?,?,?,'queued',?,?)",
-        params![id,author,input.prompt,s.agent,s.model,s.effort,s.allow_changes,full,json!(repos)]
+         VALUES(?,?,?,?,?,?,?,'queued','','[]')",
+        params![id,author,input.prompt,s.agent,s.model,s.effort,s.allow_changes]
     )?;
     let turn = tx.last_insert_rowid();
     let event = db::event(
@@ -206,7 +182,7 @@ pub async fn ask(State(app): State<Shared>, Path(id): Path<String>, Json(input):
         root,
         settings: s,
         session,
-        full,
+        question: input.prompt,
     };
     tokio::spawn(job.run(rx));
     Ok(Json(chat))

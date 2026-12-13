@@ -148,7 +148,7 @@ The server stores an event before it sends it. A tab that connects late, or reco
 - Tested on macOS (Apple Silicon) with Chrome. Linux is expected to work but is not tested. Windows is not supported.
 - Codex CLI and OpenCode print each message when it is complete, not word by word.
 - GitLab links are covered by tests. They were not tried against a real GitLab server.
-- The file view shows the file as it is on the server now. A link to GitHub or GitLab shows the file at the commit the agent read.
+- The server records each repository's commit just before the agent starts, including when a question waits in the queue. GitHub and GitLab links use that commit. They omit local edits and may fail if nobody has pushed the commit. The file panel shows the current file on the server.
 - Two chats that change files in the same workspace at the same time can conflict.
 
 ## Development

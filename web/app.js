@@ -168,7 +168,7 @@ function badges() {
       el("code", "", r.short ? "@ " + r.short : "No commit"),
     )
     if (r.dirty) a.append(el("span", "modified", "modified"))
-    if (r.fallback != null) a.append(el("span", "", "may differ from local"))
+    if (r.may_be_local) a.append(el("span", "", "commit may be local"))
     row.append(a)
   }
   if (w.repos.length > 3)

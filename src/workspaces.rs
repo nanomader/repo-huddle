@@ -20,7 +20,7 @@ pub struct Add {
     #[serde(default)]
     request: String,
 }
-fn publish(app: &App, db: &Connection, id: &str) -> Api {
+fn publish(app: &App, db: &Connection, id: &str) -> Result<Json<Value>> {
     let w = db::workspace(db, id)?;
     app.send(json!({"type":"workspace","workspace":w}));
     Ok(Json(w))
@@ -142,20 +142,26 @@ pub async fn add(State(app): State<Shared>, Json(input): Json<Add>) -> Api {
             "Cannot save this workspace. Check if the folder is already listed.",
         ));
     }
-    publish(&app, &db, &id)
+    Ok(publish(&app, &db, &id)?)
 }
-async fn scan(app: Shared, path: String) -> Result<Vec<repos::Repo>> {
+pub async fn scan(app: Shared, path: String) -> Result<Vec<repos::Repo>> {
     tokio::task::spawn_blocking(move || repos::scan(Path::new(&path), &app.config.forge)).await?
 }
 pub async fn rescan(app: &Shared, id: &str) -> Api {
     let (path, _) = db::repos(&app.db(), id, None)?;
     let list = scan(app.clone(), path).await?;
     let db = app.db();
-    db.execute(
-        "UPDATE workspaces SET repos=? WHERE id=?",
+    Ok(record(app, &db, id, &list)?)
+}
+pub fn record(app: &App, db: &Connection, id: &str, list: &[repos::Repo]) -> Result<Json<Value>> {
+    if db.execute(
+        "UPDATE workspaces SET repos=?1 WHERE id=?2 AND repos<>?1",
         params![json!(list), id],
-    )?;
-    publish(app, &db, id)
+    )? > 0
+    {
+        return publish(app, db, id);
+    }
+    Ok(Json(db::workspace(db, id)?))
 }
 pub async fn refresh(State(app): State<Shared>, Param(id): Param<String>) -> Api {
     rescan(&app, &id).await

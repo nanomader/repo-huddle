@@ -224,13 +224,15 @@ async function openFile(base, ref) {
   $("filepath").textContent = ref.path
   $("checkout").textContent = ref.repo
     ? [
+        "Current file",
         ref.repo.project || ref.repo.path,
-        ref.repo.short,
-        ref.repo.fallback != null ? "may differ from local" : "",
+        ref.repo.short ? "Turn started at " + ref.repo.short : "No commit",
+        ref.repo.dirty ? "modified at start" : "",
+        ref.repo.may_be_local ? "commit may be local" : "",
       ]
         .filter(Boolean)
         .join(" · ")
-    : ""
+    : "Current file"
   $("openSite").hidden = !ref.url
   if (ref.url) {
     $("openSite").textContent = "Open on " + (ref.repo.kind === "github" ? "GitHub" : "GitLab")
@@ -407,7 +409,7 @@ function render(block, turn, chat, inline = false) {
             const lines = ref.start ? ":" + ref.start + (ref.end > ref.start ? "-" + ref.end : "") : ""
             const a = el("a", "reference", ref.path + lines)
             external(a, ref.url || base + "/file?path=" + encodeURIComponent(ref.path))
-            if (ref.repo?.fallback != null) a.title = "This link may differ from local"
+            if (ref.repo?.head) a.title = "Turn started at " + ref.repo.head
             a.onclick = (e) => {
               if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return
               e.preventDefault()

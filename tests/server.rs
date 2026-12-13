@@ -93,6 +93,15 @@ impl Server {
         assert!(res.starts_with("HTTP/1.1 200"), "{res}");
         serde_json::from_str(res.split_once("\r\n\r\n").unwrap().1).unwrap()
     }
+    fn workspace(&self) -> Value {
+        self.post(
+            "/api/workspaces",
+            json!({"name":"Example","path":self.folder.path().join("repo")}),
+        )
+    }
+    fn create(&self, workspace: &Value) -> Value {
+        self.post("/api/chats",json!({"workspace_id":workspace["id"],"title":"Test","agent":"mock","model":"mock","allow_changes":false}))
+    }
     fn subscribe(&self, id: &Value, seq: i64) -> Socket {
         let (mut ws, _) = tungstenite::connect(format!("ws://{}/ws", self.addr)).unwrap();
         if let MaybeTlsStream::Plain(tcp) = ws.get_mut() {
@@ -125,14 +134,8 @@ fn stop_model() {
         String::from_utf8_lossy(&model.stdout)
     );
     let s = Server::start();
-    let w = s.post(
-        "/api/workspaces",
-        json!({"name":"Example","path":s.folder.path().join("repo")}),
-    );
-    let create = || {
-        s.post("/api/chats",json!({"workspace_id":w["id"],"title":"Test","agent":"mock","model":"mock","allow_changes":false}))
-    };
-    let chat = create();
+    let w = s.workspace();
+    let chat = s.create(&w);
     let base = format!("/api/chats/{}", chat["id"].as_str().unwrap());
     let mut ws = s.subscribe(&chat["id"], 0);
     let stop = |id: i64| {
@@ -161,7 +164,10 @@ fn stop_model() {
             .unwrap()
     };
     let first = ask(&base);
-    let other = ask(&format!("/api/chats/{}", create()["id"].as_str().unwrap()));
+    let other = ask(&format!(
+        "/api/chats/{}",
+        s.create(&w)["id"].as_str().unwrap()
+    ));
     let mut actual = vec![stop(other), stop(first)];
     stopped();
     actual.push(stop(first));
@@ -180,12 +186,68 @@ fn stop_model() {
 }
 
 #[test]
+fn queued_question_uses_the_checkout_at_dispatch() {
+    let s = Server::start();
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(s.folder.path().join("repo"))
+            .args([
+                "-c",
+                "user.name=Tester",
+                "-c",
+                "user.email=test@example.org",
+                "-c",
+                "commit.gpgSign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    git(&[
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/example/demo.git",
+    ]);
+    git(&["add", "."]);
+    git(&["commit", "-m", "First"]);
+    let w = s.workspace();
+    let busy = s.create(&w);
+    let waiting = s.create(&w);
+    let first = format!("/api/chats/{}", busy["id"].as_str().unwrap());
+    let second = format!("/api/chats/{}", waiting["id"].as_str().unwrap());
+    let mut ws = s.subscribe(&busy["id"], 0);
+    let turn = s.post(&format!("{first}/turns"), json!({"prompt":"First"}));
+    assert_eq!(next(&mut ws)["kind"], "turn_started");
+    assert_eq!(next(&mut ws)["kind"], "thinking_delta");
+    let mut ws = s.subscribe(&waiting["id"], 0);
+    let queued = s.post(&format!("{second}/turns"), json!({"prompt":"Next"}));
+    git(&["commit", "--allow-empty", "-m", "During queue"]);
+    let head = git(&["rev-parse", "HEAD"]);
+    s.post(&format!("{first}/stop"), json!({"turn_id":turn["turn_id"]}));
+    assert_eq!(next(&mut ws)["kind"], "turn_started");
+    assert_eq!(next(&mut ws)["kind"], "thinking_delta");
+    git(&["commit", "--allow-empty", "-m", "After start"]);
+    let id = queued["turn_id"].as_i64().unwrap();
+    let full = s.request("GET", &format!("{second}/prompt/{id}"), "", "");
+    let md = s.request("GET", &format!("{second}/export"), "", "");
+    assert!(full.contains(&head) && md.contains(&head));
+    let resolved = s.post(
+        &format!("/api/workspaces/{}/resolve", w["id"].as_str().unwrap()),
+        json!({"turn_id":id,"candidates":["hello.rs:1"]}),
+    );
+    assert_eq!(
+        resolved[0]["url"],
+        format!("https://github.com/example/demo/blob/{head}/hello.rs#L1")
+    );
+}
+
+#[test]
 fn shared_stream() {
     let s = Server::start();
-    let w = s.post(
-        "/api/workspaces",
-        json!({"name":"Example","path":s.folder.path().join("repo")}),
-    );
+    let w = s.workspace();
     assert_eq!(w["repos"][0]["path"], ".");
     let workspace = w["id"].as_str().unwrap();
     let raw = s.request(
@@ -195,16 +257,13 @@ fn shared_stream() {
         "",
     );
     assert!(raw.contains("content-security-policy: sandbox") && raw.contains("image/svg+xml"));
-    let create = || {
-        s.post("/api/chats",json!({"workspace_id":workspace,"title":"Test","agent":"mock","model":"mock","allow_changes":false}))
-    };
-    let first = create();
+    let first = s.create(&w);
     let id = first["id"].as_str().unwrap();
     let mut a = s.subscribe(&first["id"], 0);
     let turns = format!("/api/chats/{id}/turns");
     let t = s.post(&turns, json!({"prompt":"What does this code do?"}));
     assert_eq!(t["status"], "queued");
-    let second = create();
+    let second = s.create(&w);
     let other = format!("/api/chats/{}", second["id"].as_str().unwrap());
     let q = s.post(&format!("{other}/turns"), json!({"prompt":"Second"}));
     assert_eq!(q["status"], "queued");
@@ -251,10 +310,12 @@ fn shared_stream() {
         "## Workspace\n\nRoot: {}\nRepositories (path from the root | site | branch | commit):\n- . | local | {} | {}\nChanges: this chat allows reading only. Do not change files.\n\n## Question from the team\n\nWhat does this code do?",
         w["path"].as_str().unwrap(),
         repo["branch"].as_str().unwrap(),
-        repo["short"].as_str().unwrap()
+        "No commit (modified)"
     );
     assert!(prompt.ends_with(&expected));
     let second = s.post(&turns, json!({"prompt":"Next","allow_changes":true}));
+    assert_eq!(next(&mut a)["kind"], "turn_started");
+    assert_eq!(next(&mut a)["kind"], "thinking_delta");
     let full = s.request(
         "GET",
         &format!("/api/chats/{id}/prompt/{}", second["turn_id"]),
@@ -262,10 +323,9 @@ fn shared_stream() {
         "",
     );
     let body: Value = serde_json::from_str(full.split_once("\r\n\r\n").unwrap().1).unwrap();
-    assert_eq!(
-        body["prompt"],
-        "Changes: this chat allows changes when the team asks for them.\nNext"
-    );
+    let prompt = body["prompt"].as_str().unwrap();
+    assert!(prompt.starts_with("## Workspace"));
+    assert!(prompt.ends_with("Changes: this chat allows changes when the team asks for them.\n\n## Question from the team\n\nNext"));
     let stop = format!("/api/chats/{id}/stop");
     for stale in [
         json!({}),
@@ -283,7 +343,6 @@ fn shared_stream() {
         );
     }
     s.post(&stop, json!({"turn_id":second["turn_id"]}));
-    assert_eq!(next(&mut a)["kind"], "turn_started");
     loop {
         let e = next(&mut a);
         if e["kind"] == "turn_finished" {
