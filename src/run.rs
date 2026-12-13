@@ -72,37 +72,36 @@ impl Job {
             Ok(())
         };
         let duration = start.elapsed().as_millis();
+        let dispatched = permit.is_some();
         drop(permit);
-        if let Err(e) = workspaces::rescan(&self.app, &self.workspace).await {
+        if dispatched && let Err(e) = workspaces::rescan(&self.app, &self.workspace).await {
             let _ = self.emit((
                 "note",
                 json!({"text":format!("Could not refresh the workspace. {}",e.0)}),
             ));
         }
-        let status = if *stop.borrow() {
-            "stopped"
-        } else if result.is_err() {
-            "failed"
-        } else {
-            "done"
-        };
+        let status = if result.is_err() { "failed" } else { "done" };
         let error = result.err().map(|e| e.to_string());
         let mut payload = json!({
             "status":status, "usage":usage, "duration_ms":duration, "error":error,
             "stderr":if status=="failed"{&stderr}else{""}
         });
         security::scrub(&mut payload);
-        if self.complete(&payload).is_err() {
+        if self.complete(payload, &stop).is_err() {
             eprintln!("Could not save the turn. Check the data folder and free disk space.");
-            self.app.stops.lock().unwrap().remove(&self.chat);
         }
     }
-    fn complete(&self, p: &Value) -> Result<()> {
+    fn complete(&self, mut p: Value, stop: &Stop) -> Result<()> {
         let mut db = self.app.db();
-        let tx = db.transaction()?;
-        let event = db::finish(&tx, &self.chat, self.turn, p)?;
-        tx.commit()?;
         self.app.stops.lock().unwrap().remove(&self.chat);
+        if *stop.borrow() {
+            p["status"] = json!("stopped");
+            p["error"] = Value::Null;
+            p["stderr"] = json!("");
+        }
+        let tx = db.transaction()?;
+        let event = db::finish(&tx, &self.chat, self.turn, &p)?;
+        tx.commit()?;
         self.app.send(event);
         self.app.chat(&db, &self.chat)?;
         Ok(())

@@ -113,6 +113,73 @@ fn next(ws: &mut Socket) -> Value {
     }
 }
 #[test]
+#[ignore = "requires Lean 4 on PATH"]
+fn stop_model() {
+    let model = Command::new("lean")
+        .args(["-DwarningAsError=true", "--run", "verification/Stops.lean"])
+        .output()
+        .unwrap();
+    assert!(
+        model.status.success(),
+        "{}",
+        String::from_utf8_lossy(&model.stdout)
+    );
+    let s = Server::start();
+    let w = s.post(
+        "/api/workspaces",
+        json!({"name":"Example","path":s.folder.path().join("repo")}),
+    );
+    let create = || {
+        s.post("/api/chats",json!({"workspace_id":w["id"],"title":"Test","agent":"mock","model":"mock","allow_changes":false}))
+    };
+    let chat = create();
+    let base = format!("/api/chats/{}", chat["id"].as_str().unwrap());
+    let mut ws = s.subscribe(&chat["id"], 0);
+    let stop = |id: i64| {
+        let response = s.request(
+            "POST",
+            &format!("{base}/stop"),
+            "Content-Type: application/json\r\n",
+            &json!({"turn_id":id}).to_string(),
+        );
+        assert!(
+            response.starts_with("HTTP/1.1 200") || response.starts_with("HTTP/1.1 400"),
+            "{response}"
+        );
+        response.starts_with("HTTP/1.1 200")
+    };
+    let mut stopped = || loop {
+        let event = next(&mut ws);
+        if event["kind"] == "turn_finished" {
+            assert_eq!(event["payload"]["status"], "stopped");
+            break;
+        }
+    };
+    let ask = |id: &str| {
+        s.post(&format!("{id}/turns"), json!({"prompt":"Test"}))["turn_id"]
+            .as_i64()
+            .unwrap()
+    };
+    let first = ask(&base);
+    let other = ask(&format!("/api/chats/{}", create()["id"].as_str().unwrap()));
+    let mut actual = vec![stop(other), stop(first)];
+    stopped();
+    actual.push(stop(first));
+    let second = ask(&base);
+    assert_eq!([first, other, second], [1, 2, 3]);
+    actual.extend([stop(first), stop(other), stop(second)]);
+    stopped();
+    let expected = String::from_utf8(model.stdout).unwrap();
+    assert_eq!(
+        actual,
+        expected
+            .lines()
+            .map(|line| line.parse::<bool>().unwrap())
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn shared_stream() {
     let s = Server::start();
     let w = s.post(
@@ -141,7 +208,7 @@ fn shared_stream() {
     let other = format!("/api/chats/{}", second["id"].as_str().unwrap());
     let q = s.post(&format!("{other}/turns"), json!({"prompt":"Second"}));
     assert_eq!(q["status"], "queued");
-    s.post(&format!("{other}/stop"), json!({}));
+    s.post(&format!("{other}/stop"), json!({"turn_id":q["turn_id"]}));
     let first_event = next(&mut a);
     assert_eq!(first_event["seq"], 1);
     assert_eq!(first_event["kind"], "turn_started");
@@ -199,7 +266,23 @@ fn shared_stream() {
         body["prompt"],
         "Changes: this chat allows changes when the team asks for them.\nNext"
     );
-    s.post(&format!("/api/chats/{id}/stop"), json!({}));
+    let stop = format!("/api/chats/{id}/stop");
+    for stale in [
+        json!({}),
+        json!({"turn_id":t["turn_id"]}),
+        json!({"turn_id":q["turn_id"]}),
+    ] {
+        assert!(
+            s.request(
+                "POST",
+                &stop,
+                "Content-Type: application/json\r\n",
+                &stale.to_string()
+            )
+            .starts_with("HTTP/1.1 4")
+        );
+    }
+    s.post(&stop, json!({"turn_id":second["turn_id"]}));
     assert_eq!(next(&mut a)["kind"], "turn_started");
     loop {
         let e = next(&mut a);

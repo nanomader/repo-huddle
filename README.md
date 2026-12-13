@@ -82,6 +82,8 @@ The steps of the agent (commands, files read) appear as they happen for all four
 
 repo-huddle reads `repo-huddle.toml` from the current folder when it exists. Start from [repo-huddle.example.toml](repo-huddle.example.toml). Flags win over the file.
 
+Run one server per data folder. On startup the server marks unfinished turns as interrupted. A second server must use a separate `--data-dir`.
+
 ```
 repo-huddle [--bind 127.0.0.1:7878] [--data-dir ~/.repo-huddle] [--config repo-huddle.toml]
 ```
@@ -159,5 +161,11 @@ cargo run -- --mock-agent --web-dir ./web --data-dir ./data
 ```
 
 `--mock-agent` adds an agent that needs no CLI and no network. `--web-dir` serves the page from disk, so a change in `web/` needs only a reload. Rules for contributors and for AI agents are in [AGENTS.md](AGENTS.md).
+
+### Optional check for Stop requests
+
+The browser sends the turn ID it displayed when someone clicked Stop. With Lean 4.28.0 on your path, run `cargo test --test server stop_model -- --ignored`. This checks [the model](verification/Stops.lean) and compares six decisions with the Rust server over HTTP.
+
+The model proves that an ID retired from a chat stays retired and that an accepted cancellation holds until the turn ends. It assumes that the server handles requests for a chat in order and SQLite assigns increasing turn IDs. It does not prove that the operating system terminates an agent or that the Rust implementation matches the model for every input.
 
 [License](LICENSE) · [Browser library notices](THIRD_PARTY.md)

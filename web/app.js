@@ -439,7 +439,7 @@ async function send(retry) {
   if (running(chat())) {
     if (!retry) {
       try {
-        await api("/api/chats/" + id + "/stop", {})
+        await api("/api/chats/" + id + "/stop", { turn_id: chat().turn_id })
       } catch (e) {
         notice(e.message, $("send"))
       }

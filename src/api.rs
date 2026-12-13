@@ -73,7 +73,22 @@ pub async fn export(State(app): State<Shared>, Path(id): Path<String>) -> Result
     )
         .into_response())
 }
-pub async fn stop(State(app): State<Shared>, Path(id): Path<String>) -> Api {
+#[derive(Deserialize)]
+pub struct Stop {
+    turn_id: i64,
+}
+pub async fn stop(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    Json(input): Json<Stop>,
+) -> Api {
+    // Admission and completion take the same lock. A delayed request must
+    // never stop the next question in this chat.
+    let db = app.db();
+    let chat = db::chat(&db, &id)?;
+    if !db::active(&chat) || chat["turn_id"] != input.turn_id {
+        return Err(bad("That turn has already ended or is no longer current."));
+    }
     let stops = app.stops.lock().unwrap();
     let stop = stops
         .get(&id)

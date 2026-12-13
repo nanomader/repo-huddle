@@ -130,9 +130,10 @@ async fn main() -> Result<()> {
     if !addr.ip().is_loopback() {
         eprintln!("Warning! Everyone who can reach this port can run agents as this user.");
     }
+    let (db, _lock) = db::init(&config)?;
     let app = Arc::new(App {
         models: Mutex::new((agents::catalog(&config), None)),
-        db: Mutex::new(db::init(&config)?),
+        db: Mutex::new(db),
         bus: broadcast::channel(2048).0,
         online: AtomicUsize::new(0),
         index: files::Index::default(),

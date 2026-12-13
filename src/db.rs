@@ -21,8 +21,17 @@ pub fn now() -> i64 {
 pub fn id(db: &Connection) -> Result<String> {
     Ok(db.query_row("SELECT lower(hex(randomblob(8)))", [], |row| row.get(0))?)
 }
-pub fn init(c: &Config) -> Result<Connection> {
+pub fn init(c: &Config) -> Result<(Connection, std::fs::File)> {
     std::fs::create_dir_all(&c.data_dir)?;
+    // Recovery assumes every previous worker has exited. Keep the lock for
+    // the lifetime of the server, including graceful shutdown.
+    let lock = std::fs::File::options()
+        .create(true)
+        .append(true)
+        .open(Path::new(&c.data_dir).join("repo-huddle.lock"))?;
+    lock.try_lock().context(
+        "Cannot lock the data folder. Stop the other repo-huddle server or use a different --data-dir.",
+    )?;
     let mut db = Connection::open(Path::new(&c.data_dir).join("repo-huddle.db"))?;
     db.execute_batch("PRAGMA journal_mode=WAL;
  PRAGMA foreign_keys=ON;
@@ -75,7 +84,7 @@ pub fn init(c: &Config) -> Result<Connection> {
     };
     tx.execute(view, [])?;
     tx.commit()?;
-    Ok(db)
+    Ok((db, lock))
 }
 pub fn rows(db: &Connection, sql: &str, params: impl Params) -> Result<Vec<Value>> {
     Ok(db
@@ -241,7 +250,7 @@ mod tests {
             name: "Team".into(),
             path,
         });
-        let db = init(&cfg).unwrap();
+        let (db, lock) = init(&cfg).unwrap();
         let visible = workspaces(&db).unwrap();
         let w = visible[0]["id"].as_str().unwrap();
         for status in ["queued", "running"] {
@@ -266,9 +275,11 @@ mod tests {
             [],
         )
         .unwrap();
-        drop(db);
+        assert!(init(&cfg).is_err());
+        assert!(chats(&db, None).unwrap().iter().all(active));
+        drop((db, lock));
         cfg.allow_add_workspaces = false;
-        let db = init(&cfg).unwrap();
+        let (db, _lock) = init(&cfg).unwrap();
         assert_eq!(workspaces(&db).unwrap(), visible);
         assert!(workspace(&db, "other").is_err());
         let chats = chats(&db, None).unwrap();
