@@ -18,6 +18,8 @@ pub struct Create {
     settings: Settings,
 }
 pub async fn create(State(app): State<Shared>, Json(c): Json<Create>) -> Api {
+    security::check_input(&c.title)?;
+    security::check_input(&c.settings.model)?;
     c.settings.validate(&app.config)?;
     let db = app.db();
     let id = db::create(&db, &c.workspace_id, &c.title, &c.settings)?;
@@ -32,6 +34,7 @@ pub async fn rename(
     Path(id): Path<String>,
     Json(r): Json<Rename>,
 ) -> Api {
+    security::check_input(&r.title)?;
     let db = app.db();
     db::chat(&db, &id)?;
     if r.title.trim().is_empty() {
@@ -117,6 +120,8 @@ pub async fn ask(State(app): State<Shared>, Path(id): Path<String>, Json(input):
         return Err(bad("Enter a question of up to 100 KB."));
     }
     let author = input.author.trim();
+    security::check_input(author)?;
+    security::check_input(&input.prompt)?;
     let author = if author.is_empty() { "Someone" } else { author };
     if author.len() > 200 {
         return Err(bad("Use a shorter display name."));
@@ -138,6 +143,7 @@ pub async fn ask(State(app): State<Shared>, Path(id): Path<String>, Json(input):
         s.allow_changes = v;
     }
     s.validate(&app.config)?;
+    security::check_input(&s.model)?;
     let workspace = string(&c["workspace_id"]).to_string();
     let root = tx.query_row("SELECT path FROM visible WHERE id=?", [&workspace], |r| {
         r.get(0)

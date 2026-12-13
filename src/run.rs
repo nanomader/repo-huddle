@@ -49,6 +49,22 @@ async fn cancelled(stop: &mut Stop) {
     let _ = stop.wait_for(|b| *b).await;
 }
 
+fn ready_delta(pending: &mut Option<Event>) -> Option<Event> {
+    let (kind, payload) = pending.as_mut()?;
+    let Value::String(s) = &mut payload["text"] else {
+        return None;
+    };
+    let end = security::stream_end(s);
+    if end == 0 {
+        return None;
+    }
+    if end == s.len() {
+        return pending.take();
+    }
+    let text = s.drain(..end).collect::<String>();
+    Some((*kind, json!({"block":payload["block"],"text":text})))
+}
+
 impl Job {
     fn emit(&self, (kind, mut payload): Event) -> Result<()> {
         security::scrub(&mut payload);
@@ -220,7 +236,7 @@ impl Job {
                     break child.wait().await?;
                 }
                 _ = tick.tick() => {
-                    if let Some(e) = pending.take() { self.emit(e)?; }
+                    if let Some(e) = ready_delta(&mut pending) { self.emit(e)?; }
                 }
                 line = lines.next_line(), if !eof => {
                     let Some(line) = line? else { eof = true; continue; };

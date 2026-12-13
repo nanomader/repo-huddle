@@ -352,6 +352,36 @@ fn shared_stream() {
     }
 }
 #[test]
+fn rejected_credentials_never_reach_chat_history() {
+    let s = Server::start();
+    let chat = s.create(&s.workspace());
+    let path = format!("/api/chats/{}", chat["id"].as_str().unwrap());
+    for (method, url, body) in [
+        (
+            "PATCH",
+            path.clone(),
+            json!({"title":"https://user:example@example.org/team/repo"}),
+        ),
+        (
+            "POST",
+            format!("{path}/turns"),
+            json!({"prompt":"Header Authorization: Bearer example"}),
+        ),
+    ] {
+        let response = s.request(
+            method,
+            &url,
+            "Content-Type: application/json\r\n",
+            &body.to_string(),
+        );
+        assert!(response.starts_with("HTTP/1.1 400") && response.contains("Remove credentials"));
+        assert!(!response.contains("example"));
+    }
+    let md = s.request("GET", &format!("{path}/export"), "", "");
+    assert!(md.ends_with("# Test\n"));
+}
+
+#[test]
 fn browser_boundary() {
     let s = Server::start();
     for (method, path) in [

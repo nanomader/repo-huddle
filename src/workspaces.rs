@@ -82,6 +82,7 @@ pub async fn add(State(app): State<Shared>, Json(input): Json<Add>) -> Api {
         return Err(bad("Only configured workspaces are allowed."));
     }
     let name = input.name.trim();
+    security::check_input(name)?;
     if name.is_empty() || name.len() > 160 {
         return Err(bad("Enter a short workspace name."));
     }

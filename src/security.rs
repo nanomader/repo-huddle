@@ -4,10 +4,12 @@ use axum::{
     http::{HeaderMap, Method, Uri, header::*, uri::Authority},
     middleware::Next,
 };
+use regex::Regex;
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
     net::IpAddr,
     str::FromStr,
+    sync::LazyLock,
 };
 
 fn accepts(host: &str, origin: Option<&str>, allowed: &[String]) -> bool {
@@ -167,14 +169,48 @@ fn hosts() {
 // A tool may echo a credential bearing Git URL even though discovery only
 // publishes the sanitized site URL. Filter common credential forms before
 // recording tool data, agent output, or the stderr tail.
-pub fn scrub(value: &mut Value) {
-    use regex::Regex;
-    use std::sync::LazyLock;
-    static USER: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)((?:https?|ssh)://)[^/\s]+@").unwrap());
-    static AUTH: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"(?i)([?&](?:access_token|private_token|api_key|token)=|authorization:\s*(?:bearer|basic)\s+)[^\s&"'<>]+"#).unwrap()
+static USER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)((?:https?|ssh)://)[^/\s]+@").unwrap());
+static AUTH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)([?&](?:access_token|private_token|api_key|token)=|authorization:\s*(?:bearer|basic)\s+)[^\s&"'<>]+"#).unwrap()
+});
+
+pub fn check_input(text: &str) -> Result<()> {
+    anyhow::ensure!(
+        !AUTH.is_match(text)
+            && !USER
+                .find_iter(text)
+                .any(|m| !m.as_str().eq_ignore_ascii_case("ssh://git@")),
+        "Remove credentials from URLs, tokens and authorization headers before sharing this text."
+    );
+    Ok(())
+}
+
+// Keep a possible credential in memory until its value is complete. A timer
+// can fire between any two characters, including inside the field name.
+pub fn stream_end(text: &str) -> usize {
+    static OPEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)(?:(?:https?|ssh)://[^/\s]*|[?&]\S*|authorization:\s*(?:(?:bearer|basic)\s+)?\S*)\z").unwrap()
     });
+    if let Some(m) = OPEN.find(text) {
+        return m.start();
+    }
+    let bytes = text.as_bytes();
+    let prefixes = ["https://", "http://", "ssh://", "authorization:"];
+    for n in (1..=bytes.len().min("authorization:".len())).rev() {
+        if prefixes.iter().any(|prefix| {
+            prefix
+                .as_bytes()
+                .get(..n)
+                .is_some_and(|start| bytes[bytes.len() - n..].eq_ignore_ascii_case(start))
+        }) {
+            return bytes.len() - n;
+        }
+    }
+    bytes.len()
+}
+
+pub fn scrub(value: &mut Value) {
     match value {
         Value::Array(values) => values.iter_mut().for_each(scrub),
         Value::Object(map) => map.values_mut().for_each(scrub),
@@ -196,4 +232,32 @@ fn filters_tool_credentials() {
     scrub(&mut v);
     assert_eq!(v["input"][0], "https://example.org/a/b?token=[redacted]");
     assert_eq!(v["output"], "Authorization: Bearer [redacted]");
+}
+
+#[test]
+fn credentials_split_across_timer_ticks() {
+    for sample in [
+        "Check https://user:example@example.org/a?token=example then continue.",
+        "Try SSH://user:example@host/a or ?private_token=example&b=ok",
+        "Header Authorization:  Bearer example and more text",
+        "Header AUTHORIZATION:\tBasic example",
+    ] {
+        assert!(check_input(sample).is_err());
+        let mut expected = json!(sample);
+        scrub(&mut expected);
+        let mut pending = String::new();
+        let mut result = String::new();
+        for c in sample.chars() {
+            pending.push(c);
+            let end = stream_end(&pending);
+            let mut chunk = json!(pending.drain(..end).collect::<String>());
+            scrub(&mut chunk);
+            result.push_str(chunk.as_str().unwrap());
+        }
+        let mut tail = json!(pending);
+        scrub(&mut tail);
+        result.push_str(tail.as_str().unwrap());
+        assert_eq!(expected, result);
+    }
+    assert!(check_input("Use ssh://git@github.com/org/repo").is_ok());
 }

@@ -111,7 +111,7 @@ repo-huddle [--bind 127.0.0.1:7878] [--data-dir ~/.repo-huddle] [--config repo-h
 - **Agent memory is off by default.** Agents do not read or write the memory that the server's user has from other sessions. Set `agent_memory = true` to allow it.
 - **Your code leaves the server.** A hosted agent sends the code it reads to its provider.
 - **Protection against hostile web pages.** The server accepts a request only when its `Host` is `localhost`, an IP address, the machine's host name, or a name from `allowed_hosts`, and when its `Origin` matches. Agent output is sanitized before it is shown.
-- **Secrets can appear in answers.** If an agent reads a secret in the workspace, it can show it to everyone. The server removes credentials from Git URLs and some common token forms, not more.
+- **Keep secrets out of shared chats.** The server rejects common credentials in questions and titles. It filters URL credentials, some token parameters and authorization headers in agent output. Other secrets can still appear in answers, logs and exports.
 
 ## How it works
 
