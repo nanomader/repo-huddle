@@ -482,7 +482,7 @@ async function send(retry) {
       }
     }
     const c = await api("/api/chats/" + id + "/turns", { prompt: text, author: $("author").value, ...s })
-    if (chatId !== id && drafts.get(id) === text) drafts.delete(id)
+    if (chatId !== id && drafts.get(id)?.text === text) drafts.delete(id)
     if (chatId === id) {
       if (!retry && question.value === text) {
         question.value = ""
@@ -570,7 +570,10 @@ function go(id, replace = false) {
     id = ""
     replace = true
   }
-  if (!chatId || chat()) drafts.set(chatId, question.value)
+  if (!chatId || chat()) {
+    if (question.value) drafts.set(chatId, { text: question.value, settings: settings() })
+    else drafts.delete(chatId)
+  }
   chatId = id
   seq = 0
   expanded = false
@@ -588,8 +591,9 @@ function go(id, replace = false) {
   try {
     initial = JSON.parse(saved.settings)
   } catch {}
-  controls(chat() || initial || data.defaults)
-  question.value = drafts.get(id) || ""
+  const draft = drafts.get(id)
+  controls(draft?.settings || chat() || initial || data.defaults)
+  question.value = draft?.text || ""
   resize()
   status()
   subscribe()
@@ -639,10 +643,9 @@ function handle(msg) {
       if (c.id !== chatId && c.seq > (old?.seq || 0)) unread.add(c.id)
       upsert(data.chats, c)
       sidebar()
-      if (c.id === chatId) {
-        if (!old || c.turn_id !== old.turn_id) controls(c)
-        status()
-      }
+      // Other tabs can start a turn. Only the local author chooses the
+      // model and permissions for the next question in this composer.
+      if (c.id === chatId) status()
       break
     }
     case "event":
@@ -684,7 +687,7 @@ function connect() {
       } else if (chatId && !chat()) go("", true)
       else {
         workspaces()
-        controls(chat() || settings())
+        controls(settings())
         status()
         subscribe()
       }

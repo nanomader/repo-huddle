@@ -478,9 +478,11 @@ function start(event, names) {
   ask.append(el("div", "who", p.author + ", " + stamp(event.created_at)), prompt, more)
   const header = el("div", "row response")
   const status = el("span", "status", "Queued")
+  const settings = [p.model, p.effort].filter(Boolean).join(" / ")
+  const permission = typeof p.allow_changes === "boolean" ? (p.allow_changes ? "Changes allowed" : "Read only") : ""
   header.append(
     el("strong", "", names[p.agent] || p.agent),
-    el("span", "", [p.model, p.effort].filter(Boolean).join(" / ")),
+    el("span", "", [settings, permission].filter(Boolean).join(" · ")),
     status,
   )
   article.append(ask, header)
@@ -547,8 +549,8 @@ function commandText(command) {
 function stepText({ kind, input, title }) {
   if (kind === "command") {
     const raw = typeof input === "string" ? input : input?.command
-    const command = commandText(typeof raw === "string" ? raw : title)
-    return [command, "$ " + command]
+    const command = typeof raw === "string" ? raw : title
+    return [commandText(command), "$ " + command]
   }
   if (typeof input === "string") return [title, input]
   if (["read", "edit", "search"].includes(kind)) {

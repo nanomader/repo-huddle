@@ -16,11 +16,12 @@ window.fetch = async (_, options) => {
   const { candidates } = JSON.parse(options.body)
   return Response.json(candidates.map((path) => ({ found: path === "docs/file.md", path })))
 }
-emit("turn_started", { agent: "codex", author: "Someone", prompt: "Test" })
+emit("turn_started", { agent: "codex", author: "Someone", prompt: "Test", allow_changes: false })
+check(document.querySelector(".response").textContent.includes("Read only"), "recorded permission")
 const cases = [
-  ["command", { command: '/bin/zsh -lc "cd repo && ls"' }, "cd repo && ls", "$ cd repo && ls"],
-  ["command", { command: 'bash -lc \'rg "two words"\'' }, 'rg "two words"', '$ rg "two words"'],
-  ["command", { command: "sh -c 'pwd'" }, "pwd", "$ pwd"],
+  ["command", { command: '/bin/zsh -lc "cd repo && ls"' }, "cd repo && ls", '$ /bin/zsh -lc "cd repo && ls"'],
+  ["command", { command: 'bash -lc \'rg "two words"\'' }, 'rg "two words"', '$ bash -lc \'rg "two words"\''],
+  ["command", { command: "sh -c 'pwd'" }, "pwd", "$ sh -c 'pwd'"],
   ["command", { command: "git status" }, "git status", "$ git status"],
   ["read", { file_path: "file.rs" }, "Read file.rs", "file.rs"],
   ["search", { pattern: "find", path: "src" }, "Search find in src", "find in src"],
