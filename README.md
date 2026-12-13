@@ -1,5 +1,7 @@
 # repo-huddle
 
+![A cheerful retro computer points to a code diagram. Ribbons connect the diagram to three smiling speech bubbles.](assets/banner.jpg)
+
 Ask an AI agent about your code in a shared chat. Everyone sees the answer as it arrives. Click a file name to read the code beside the answer.
 
 ## Install with Homebrew
