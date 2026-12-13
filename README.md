@@ -29,19 +29,29 @@ Nobody has to search in their own editor. The team writes one prompt and reads o
 
 ## Install
 
-You need:
+Install Git and sign in to at least one agent CLI on the server (`codex`, `claude`, `grok` or `opencode`).
 
-- Git and Rust (install Rust with [rustup](https://rustup.rs); the repository pins Rust 1.94.0 and rustup installs it for you)
-- at least one agent CLI on the server, installed and signed in: `codex`, `claude`, `grok`, or `opencode`
+### Homebrew
+
+```sh
+brew install nanomader/tap/repo-huddle
+repo-huddle
+```
+
+Open <http://127.0.0.1:7878>. To try the page without an agent account, start `repo-huddle --mock-agent` and select Mock.
+
+### Build from source
+
+Install [rustup](https://rustup.rs). It installs the Rust version pinned by this repository (1.94.0).
 
 ```sh
 git clone https://github.com/nanomader/repo-huddle.git
 cd repo-huddle
-cargo build --release
+cargo build --release --locked
 ./target/release/repo-huddle
 ```
 
-Open <http://127.0.0.1:7878>. The binary needs no other files, so you can copy `target/release/repo-huddle` to any folder.
+The binary includes the page and prompts, so you can copy `target/release/repo-huddle` to any folder.
 
 ## Use it
 
@@ -57,7 +67,7 @@ Type your name in the top bar if you want it shown next to your prompts.
 By default the server listens only on your own machine. To let others open it:
 
 ```sh
-./target/release/repo-huddle --bind 0.0.0.0:7878
+repo-huddle --bind 0.0.0.0:7878
 ```
 
 Your team then opens `http://<server address>:7878`. If they use a DNS name, add it to `allowed_hosts` in the config file.
