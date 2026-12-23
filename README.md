@@ -67,7 +67,7 @@ cargo build --release --locked
 ./target/release/repo-huddle
 ```
 
-Tested on Apple silicon Macs. Linux is untested. Windows is unsupported.
+Used on Apple silicon Macs. The automated tests also pass on Linux. Windows is unsupported.
 
 ## Development
 

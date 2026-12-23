@@ -277,6 +277,9 @@ mod tests {
         .unwrap();
         assert!(init(&cfg).is_err());
         assert!(chats(&db, None).unwrap().iter().all(active));
+        // A git process that another test is starting can briefly hold a copy of the lock.
+        // Closing our file would leave that copy locked. Unlocking releases it too.
+        lock.unlock().unwrap();
         drop((db, lock));
         cfg.allow_add_workspaces = false;
         let (db, _lock) = init(&cfg).unwrap();
